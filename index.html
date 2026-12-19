@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+
+<html lang="ja">
+
+<head>
+
+<meta charset="UTF-8">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>RELEASE DAYS</title>
+
+<style>
+
+*{box-sizing:border-box}
+
+body{margin:0;background:#101019;color:white;font-family:-apple-system,sans-serif;min-height:100vh}
+
+body::before{content:"";position:fixed;inset:0;z-index:-2;background-image:var(--artist-bg,none);background-size:cover;background-position:center;opacity:.28;filter:blur(3px)}
+
+body::after{content:"";position:fixed;inset:0;z-index:-1;background:rgba(10,10,20,.82)}
+
+header{padding:25px 20px 15px;border-bottom:1px solid #383044}
+
+header h1{margin:0;font-size:25px;letter-spacing:3px}
+
+header p{color:#aaa;font-size:12px}
+
+main{padding:18px;padding-bottom:100px}
+
+h2{font-size:20px}
+
+.panel{background:rgba(35,32,49,.88);border:1px solid #514663;border-radius:16px;padding:16px;margin-bottom:18px}
+
+button,select,input{font:inherit;color:white}
+
+button{background:#66528b;border:0;padding:11px 15px;border-radius:10px}
+
+select,input{background:#242132;border:1px solid #655777;border-radius:9px;padding:11px;width:100%;margin:8px 0}
+
+.calendar-head{display:flex;justify-content:space-between;align-items:center}
+
+.calendar{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;text-align:center}
+
+.day{padding:12px 0;border-radius:8px;background:#292638;cursor:pointer}
+
+.day.selected{background:#9274bd}
+
+.week{color:#aaa;padding:8px 0;font-size:12px}
+
+.song{background:rgba(48,43,65,.95);padding:13px;border-radius:12px;margin:10px 0}
+
+.song small{color:#aaa}
+
+.song button{float:right;padding:5px 9px}
+
+nav{position:fixed;bottom:0;left:0;right:0;background:#191724;border-top:1px solid #514663;display:flex;justify-content:space-around;padding:13px 0}
+
+nav button{background:transparent;font-size:12px;padding:5px}
+
+.muted{color:#aaa;font-size:12px}
+
+.hidden{display:none}
+
+</style>
+
+</head>
+
+<body>
+
+<header>
+
+<h1>RELEASE DAYS</h1>
+
+<p>Discover the music released on this day.</p>
+
+</header>
+
+<main>
+
+<section id="home">
+
+<div class="panel">
+
+<div class="muted">BACKGROUND ARTIST</div>
+
+<select id="backgroundArtist" onchange="changeBackground(this.value)"></select>
+
+<button onclick="setBackground()">背景画像を設定する</button>
+
+<p class="muted">アーティストごとに背景画像を設定できるよ。</p>
+
+</div>
+
+<div class="panel">
+
+<div class="calendar-head">
+
+<button onclick="moveMonth(-1)">◀</button>
+
+<h2 id="monthTitle"></h2>
+
+<button onclick="moveMonth(1)">▶</button>
+
+</div>
+
+<div class="calendar" id="calendar"></div>
+
+</div>
+
+<div class="panel">
+
+<h2 id="selectedTitle">楽曲一覧</h2>
+
+<div id="songList"></div>
+
+</div>
+
+</section>
+
+<section id="search" class="hidden">
+
+<h2>楽曲検索</h2>
+
+<div class="panel">
+
+<input id="searchInput" placeholder="曲名・アーティスト名" oninput="renderSearch()">
+
+<div id="searchResults"></div>
+
+</div>
+
+</section>
+
+<section id="saved" class="hidden">
+
+<h2>お気に入り</h2>
+
+<div class="panel" id="savedList"></div>
+
+</section>
+
+<section id="artists" class="hidden">
+
+<h2>アーティスト管理</h2>
+
+<div class="panel">
+
+<div id="artistList"></div>
+
+<button onclick="addArtist()">＋ アーティスト追加</button>
+
+</div>
+
+<h2>楽曲登録</h2>
+
+<div class="panel">
+
+<input id="songName" placeholder="曲名">
+
+<select id="songArtist"></select>
+
+<input id="songDate" type="date">
+
+<button onclick="addSong()">楽曲を登録する</button>
+
+</div>
+
+</section>
+
+</main>
+
+<nav>
+
+<button onclick="showTab('home')">🏠 ホーム</button>
+
+<button onclick="showTab('search')">🔍 検索</button>
+
+<button onclick="showTab('saved')">♡ 保存</button>
+
+<button onclick="showTab('artists')">🎤 管理</button>
+
+</nav>
+
+<script>
+
+const initialData={artists:["ヨルシカ","『ユイカ』"],songs:[],saved:[],backgrounds:{}};
+
+let data;
+
+try{data=JSON.parse(localStorage.getItem("release-days"))||initialData}catch{data=initialData}
+
+data.artists||=[];
+
+data.songs||=[];
+
+data.saved||=[];
+
+data.backgrounds||={};
+
+let currentDate=new Date();
+
+let selectedDate=new Date();
+
+function save(){localStorage.setItem("release-days",JSON.stringify(data))}
+
+function showTab(tab){["home","search","saved","artists"].forEach(id=>document.getElementById(id).classList.toggle("hidden",id!==tab));render()}
+
+function moveMonth(amount){currentDate.setMonth(currentDate.getMonth()+amount);renderCalendar()}
+
+function chooseDate(day){selectedDate=new Date(currentDate.getFullYear(),currentDate.getMonth(),day);renderCalendar();renderSongs()}
+
+function renderCalendar(){
+
+const year=currentDate.getFullYear(),month=currentDate.getMonth();
+
+document.getElementById("monthTitle").textContent=`${year}年 ${month+1}月`;
+
+const cal=document.getElementById("calendar");cal.innerHTML="";
+
+["日","月","火","水","木","金","土"].forEach(d=>cal.innerHTML+=`<div class="week">${d}</div>`);
+
+const first=new Date(year,month,1).getDay(),last=new Date(year,month+1,0).getDate();
+
+for(let i=0;i<first;i++)cal.innerHTML+="<div></div>";
+
+for(let day=1;day<=last;day++){
+
+const selected=selectedDate.getFullYear()===year&&selectedDate.getMonth()===month&&selectedDate.getDate()===day;
+
+cal.innerHTML+=`<div class="day ${selected?"selected":""}" onclick="chooseDate(${day})">${day}</div>`;
+
+}}
+
+function renderSongs(){
+
+const m=String(selectedDate.getMonth()+1).padStart(2,"0"),d=String(selectedDate.getDate()).padStart(2,"0");
+
+document.getElementById("selectedTitle").textContent=`${m}月${d}日のリリース曲`;
+
+const songs=data.songs.filter(song=>song.date.slice(5)===`${m}-${d}`);
+
+document.getElementById("songList").innerHTML=songs.length?songs.map(songCard).join(""):'<p class="muted">この日に登録された曲はまだないよ。</p>';
+
+}
+
+function songCard(song){
+
+const saved=data.saved.includes(song.id);
+
+return `<div class="song"><button onclick="toggleSave('${song.id}')">${saved?"♥":"♡"}</button><strong>${escapeHTML(song.name)}</strong><br><small>${escapeHTML(song.artist)} ・ ${song.date}</small></div>`;
+
+}
+
+function escapeHTML(value){return String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+
+function toggleSave(id){if(data.saved.includes(id)){data.saved=data.saved.filter(x=>x!==id)}else{data.saved.push(id)}save();render()}
+
+function renderSearch(){
+
+const q=document.getElementById("searchInput").value.toLowerCase();
+
+const songs=data.songs.filter(s=>s.name.toLowerCase().includes(q)||s.artist.toLowerCase().includes(q));
+
+document.getElementById("searchResults").innerHTML=songs.map(songCard).join("")||"曲が見つからないよ。";
+
+}
+
+function renderSaved(){
+
+const songs=data.songs.filter(s=>data.saved.includes(s.id));
+
+document.getElementById("savedList").innerHTML=songs.map(songCard).join("")||"お気に入りはまだないよ。";
+
+}
+
+function renderArtists(){
+
+document.getElementById("artistList").innerHTML=data.artists.map(a=>`<p>🎤 ${escapeHTML(a)}</p>`).join("");
+
+document.getElementById("songArtist").innerHTML=data.artists.map(a=>`<option>${escapeHTML(a)}</option>`).join("");
+
+const select=document.getElementById("backgroundArtist"),oldValue=select.value;
+
+select.innerHTML=data.artists.map(a=>`<option>${escapeHTML(a)}</option>`).join("");
+
+if(data.artists.includes(oldValue))select.value=oldValue;
+
+changeBackground(select.value);
+
+}
+
+function addArtist(){
+
+const name=prompt("アーティスト名を入力してね");
+
+if(!name||!name.trim())return;
+
+if(data.artists.includes(name.trim())){alert("登録済みだよ");return}
+
+data.artists.push(name.trim());save();renderArtists();
+
+}
+
+function addSong(){
+
+const name=document.getElementById("songName").value.trim(),artist=document.getElementById("songArtist").value,date=document.getElementById("songDate").value;
+
+if(!name||!date||!artist){alert("曲名・アーティスト・配信日を入力してね");return}
+
+data.songs.push({id:Date.now().toString(),name,artist,date});
+
+save();alert("楽曲を登録したよ！");render();
+
+}
+
+function changeBackground(artist){
+
+const url=data.backgrounds[artist];
+
+document.body.style.setProperty("--artist-bg",url?`url("${url}")`:"none");
+
+}
+
+function setBackground(){
+
+const artist=document.getElementById("backgroundArtist").value,url=prompt("画像のHTTPS URLを入力してね");
+
+if(!url)return;
+
+if(!/^https:\/\//i.test(url)){alert("HTTPSの画像URLを入力してね");return}
+
+data.backgrounds[artist]=url;save();changeBackground(artist);alert("背景画像を設定したよ！");
+
+}
+
+function render(){
+
+renderCalendar();renderSongs();renderArtists();renderSaved();renderSearch();
+
+}
+
+render();
+
+</script>
+
+</body>
+
+</html>
